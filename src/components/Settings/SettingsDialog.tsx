@@ -30,24 +30,37 @@ type ModelCategory = {
   anthropicModels: AIModel[];
 };
 
+const DEFAULT_OPENAI_MODEL = "gpt-5-mini";
+const OPENAI_MODELS: AIModel[] = [
+  {
+    id: "gpt-5.2",
+    name: "gpt-5.2",
+    description: "Highest-end OpenAI model in this app"
+  },
+  {
+    id: "gpt-5",
+    name: "gpt-5",
+    description: "Strong general-purpose model"
+  },
+  {
+    id: "gpt-5-mini",
+    name: "gpt-5-mini",
+    description: "Balanced default for speed and cost"
+  },
+  {
+    id: "gpt-4.1-mini",
+    name: "gpt-4.1-mini",
+    description: "Lower-cost fallback"
+  }
+];
+
 // Define available models for each category
 const modelCategories: ModelCategory[] = [
   {
     key: 'extractionModel',
     title: 'Problem Extraction',
     description: 'Model used to analyze screenshots and extract problem details',
-    openaiModels: [
-      {
-        id: "gpt-4o",
-        name: "gpt-4o",
-        description: "Best overall performance for problem extraction"
-      },
-      {
-        id: "gpt-4o-mini",
-        name: "gpt-4o-mini",
-        description: "Faster, more cost-effective option"
-      }
-    ],
+    openaiModels: OPENAI_MODELS,
     geminiModels: [
       {
         id: "gemini-1.5-pro",
@@ -82,18 +95,7 @@ const modelCategories: ModelCategory[] = [
     key: 'solutionModel',
     title: 'Solution Generation',
     description: 'Model used to generate coding solutions',
-    openaiModels: [
-      {
-        id: "gpt-4o",
-        name: "gpt-4o",
-        description: "Strong overall performance for coding tasks"
-      },
-      {
-        id: "gpt-4o-mini",
-        name: "gpt-4o-mini",
-        description: "Faster, more cost-effective option"
-      }
-    ],
+    openaiModels: OPENAI_MODELS,
     geminiModels: [
       {
         id: "gemini-1.5-pro",
@@ -128,18 +130,7 @@ const modelCategories: ModelCategory[] = [
     key: 'debuggingModel',
     title: 'Debugging',
     description: 'Model used to debug and improve solutions',
-    openaiModels: [
-      {
-        id: "gpt-4o",
-        name: "gpt-4o",
-        description: "Best for analyzing code and error messages"
-      },
-      {
-        id: "gpt-4o-mini",
-        name: "gpt-4o-mini",
-        description: "Faster, more cost-effective option"
-      }
-    ],
+    openaiModels: OPENAI_MODELS,
     geminiModels: [
       {
         id: "gemini-1.5-pro",
@@ -181,9 +172,9 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
   const [open, setOpen] = useState(externalOpen || false);
   const [apiKey, setApiKey] = useState("");
   const [apiProvider, setApiProvider] = useState<APIProvider>("openai");
-  const [extractionModel, setExtractionModel] = useState("gpt-4o");
-  const [solutionModel, setSolutionModel] = useState("gpt-4o");
-  const [debuggingModel, setDebuggingModel] = useState("gpt-4o");
+  const [extractionModel, setExtractionModel] = useState(DEFAULT_OPENAI_MODEL);
+  const [solutionModel, setSolutionModel] = useState(DEFAULT_OPENAI_MODEL);
+  const [debuggingModel, setDebuggingModel] = useState(DEFAULT_OPENAI_MODEL);
   const [isLoading, setIsLoading] = useState(false);
   const { showToast } = useToast();
 
@@ -220,9 +211,9 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
         .then((config: Config) => {
           setApiKey(config.apiKey || "");
           setApiProvider(config.apiProvider || "openai");
-          setExtractionModel(config.extractionModel || "gpt-4o");
-          setSolutionModel(config.solutionModel || "gpt-4o");
-          setDebuggingModel(config.debuggingModel || "gpt-4o");
+          setExtractionModel(config.extractionModel || DEFAULT_OPENAI_MODEL);
+          setSolutionModel(config.solutionModel || DEFAULT_OPENAI_MODEL);
+          setDebuggingModel(config.debuggingModel || DEFAULT_OPENAI_MODEL);
         })
         .catch((error: unknown) => {
           console.error("Failed to load config:", error);
@@ -240,9 +231,9 @@ export function SettingsDialog({ open: externalOpen, onOpenChange }: SettingsDia
     
     // Reset models to defaults when changing provider
     if (provider === "openai") {
-      setExtractionModel("gpt-4o");
-      setSolutionModel("gpt-4o");
-      setDebuggingModel("gpt-4o");
+      setExtractionModel(DEFAULT_OPENAI_MODEL);
+      setSolutionModel(DEFAULT_OPENAI_MODEL);
+      setDebuggingModel(DEFAULT_OPENAI_MODEL);
     } else if (provider === "gemini") {
       setExtractionModel("gemini-1.5-pro");
       setSolutionModel("gemini-1.5-pro");

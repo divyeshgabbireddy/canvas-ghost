@@ -4,6 +4,7 @@ release
 dist
 .env
 .env.*
+.electron-cache/
 **/.DS_Store
 **/.vscode
 **/.idea

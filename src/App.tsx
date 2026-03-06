@@ -1,290 +1,111 @@
-import SubscribedApp from "./_pages/SubscribedApp"
-import { UpdateNotification } from "./components/UpdateNotification"
-import {
-  QueryClient,
-  QueryClientProvider
-} from "@tanstack/react-query"
-import { useEffect, useState, useCallback } from "react"
-import {
-  Toast,
-  ToastDescription,
-  ToastProvider,
-  ToastTitle,
-  ToastViewport
-} from "./components/ui/toast"
-import { ToastContext } from "./contexts/toast"
-import { WelcomeScreen } from "./components/WelcomeScreen"
-import { SettingsDialog } from "./components/Settings/SettingsDialog"
+import React, { useEffect, useState } from "react"
+import { AnswerPanel } from "./components/AnswerPanel"
+import { ChatPanel } from "./components/ChatPanel"
+import { SettingsPanel } from "./components/SettingsPanel"
 
-// Create a React Query client
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 0,
-      gcTime: Infinity,
-      retry: 1,
-      refetchOnWindowFocus: false
-    },
-    mutations: {
-      retry: 1
-    }
+type AppMode = "answer" | "chat" | "settings"
+
+class ErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean }
+> {
+  state = { hasError: false }
+
+  static getDerivedStateFromError() {
+    return { hasError: true }
   }
-})
 
-// Root component that provides the QueryClient
+  componentDidCatch(error: Error) {
+    console.error("UI crash:", error)
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="h-screen flex flex-col items-center justify-center gap-3 bg-[#0e0e10]/95 rounded-lg">
+          <p className="text-[13px] text-white/60">Something crashed.</p>
+          <button
+            onClick={() => this.setState({ hasError: false })}
+            className="text-[12px] text-white/40 hover:text-white/70 bg-white/[0.06] px-3 py-1.5 rounded-md transition-colors"
+          >
+            Recover
+          </button>
+        </div>
+      )
+    }
+    return this.props.children
+  }
+}
+
 function App() {
-  const [toastState, setToastState] = useState({
-    open: false,
-    title: "",
-    description: "",
-    variant: "neutral" as "neutral" | "success" | "error"
-  })
-  const [credits, setCredits] = useState<number>(999) // Unlimited credits
-  const [currentLanguage, setCurrentLanguage] = useState<string>("python")
-  const [isInitialized, setIsInitialized] = useState(false)
-  const [hasApiKey, setHasApiKey] = useState(false)
-  const [apiKeyDialogOpen, setApiKeyDialogOpen] = useState(false)
-  // Note: Model selection is now handled via separate extraction/solution/debugging model settings
+  const [mode, setMode] = useState<AppMode>("answer")
+  const [initialized, setInitialized] = useState(false)
 
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false)
-
-  // Set unlimited credits
-  const updateCredits = useCallback(() => {
-    setCredits(999) // No credit limit in this version
-    window.__CREDITS__ = 999
-  }, [])
-
-  // Helper function to safely update language
-  const updateLanguage = useCallback((newLanguage: string) => {
-    setCurrentLanguage(newLanguage)
-    window.__LANGUAGE__ = newLanguage
-  }, [])
-
-  // Helper function to mark initialization complete
-  const markInitialized = useCallback(() => {
-    setIsInitialized(true)
-    window.__IS_INITIALIZED__ = true
-  }, [])
-
-  // Show toast method
-  const showToast = useCallback(
-    (
-      title: string,
-      description: string,
-      variant: "neutral" | "success" | "error"
-    ) => {
-      setToastState({
-        open: true,
-        title,
-        description,
-        variant
-      })
-    },
-    []
-  )
-
-  // Check for OpenAI API key and prompt if not found
   useEffect(() => {
-    const checkApiKey = async () => {
+    const init = async () => {
       try {
         const hasKey = await window.electronAPI.checkApiKey()
-        setHasApiKey(hasKey)
-        
-        // If no API key is found, show the settings dialog after a short delay
-        if (!hasKey) {
-          setTimeout(() => {
-            setIsSettingsOpen(true)
-          }, 1000)
-        }
-      } catch (error) {
-        console.error("Failed to check API key:", error)
-      }
+        if (!hasKey) setMode("settings")
+      } catch {}
+      setInitialized(true)
     }
-    
-    if (isInitialized) {
-      checkApiKey()
-    }
-  }, [isInitialized])
+    init()
+  }, [])
 
-  // Initialize dropdown handler
   useEffect(() => {
-    if (isInitialized) {
-      // Process all types of dropdown elements with a shorter delay
-      const timer = setTimeout(() => {
-        // Find both native select elements and custom dropdowns
-        const selectElements = document.querySelectorAll('select');
-        const customDropdowns = document.querySelectorAll('.dropdown-trigger, [role="combobox"], button:has(.dropdown)');
-        
-        // Enable native selects
-        selectElements.forEach(dropdown => {
-          dropdown.disabled = false;
-        });
-        
-        // Enable custom dropdowns by removing any disabled attributes
-        customDropdowns.forEach(dropdown => {
-          if (dropdown instanceof HTMLElement) {
-            dropdown.removeAttribute('disabled');
-            dropdown.setAttribute('aria-disabled', 'false');
-          }
-        });
-        
-        console.log(`Enabled ${selectElements.length} select elements and ${customDropdowns.length} custom dropdowns`);
-      }, 1000);
-      
-      return () => clearTimeout(timer);
-    }
-  }, [isInitialized]);
+    const unsub = window.electronAPI.onSetMode((m) => setMode(m))
+    return () => { unsub() }
+  }, [])
 
-  // Listen for settings dialog open requests
-  useEffect(() => {
-    const unsubscribeSettings = window.electronAPI.onShowSettings(() => {
-      console.log("Show settings dialog requested");
-      setIsSettingsOpen(true);
-    });
-    
-    return () => {
-      unsubscribeSettings();
-    };
-  }, []);
-
-  // Initialize basic app state
-  useEffect(() => {
-    // Load config and set values
-    const initializeApp = async () => {
-      try {
-        // Set unlimited credits
-        updateCredits()
-        
-        // Load config including language and model settings
-        const config = await window.electronAPI.getConfig()
-        
-        // Load language preference
-        if (config && config.language) {
-          updateLanguage(config.language)
-        } else {
-          updateLanguage("python")
-        }
-        
-        // Model settings are now managed through the settings dialog
-        // and stored in config as extractionModel, solutionModel, and debuggingModel
-        
-        markInitialized()
-      } catch (error) {
-        console.error("Failed to initialize app:", error)
-        // Fallback to defaults
-        updateLanguage("python")
-        markInitialized()
-      }
-    }
-    
-    initializeApp()
-
-    // Event listeners for process events
-    const onApiKeyInvalid = () => {
-      showToast(
-        "API Key Invalid",
-        "Your OpenAI API key appears to be invalid or has insufficient credits",
-        "error"
-      )
-      setApiKeyDialogOpen(true)
-    }
-
-    // Setup API key invalid listener
-    window.electronAPI.onApiKeyInvalid(onApiKeyInvalid)
-
-    // Define a no-op handler for solution success
-    const unsubscribeSolutionSuccess = window.electronAPI.onSolutionSuccess(
-      () => {
-        console.log("Solution success - no credits deducted in this version")
-        // No credit deduction in this version
-      }
+  if (!initialized) {
+    return (
+      <div className="h-screen flex items-center justify-center">
+        <div className="w-3 h-3 border-[1.5px] border-white/15 border-t-white/60 rounded-full animate-spin" />
+      </div>
     )
-
-    // Cleanup function
-    return () => {
-      window.electronAPI.removeListener("API_KEY_INVALID", onApiKeyInvalid)
-      unsubscribeSolutionSuccess()
-      window.__IS_INITIALIZED__ = false
-      setIsInitialized(false)
-    }
-  }, [updateCredits, updateLanguage, markInitialized, showToast])
-
-  // API Key dialog management
-  const handleOpenSettings = useCallback(() => {
-    console.log('Opening settings dialog');
-    setIsSettingsOpen(true);
-  }, []);
-  
-  const handleCloseSettings = useCallback((open: boolean) => {
-    console.log('Settings dialog state changed:', open);
-    setIsSettingsOpen(open);
-  }, []);
-
-  const handleApiKeySave = useCallback(async (apiKey: string) => {
-    try {
-      await window.electronAPI.updateConfig({ apiKey })
-      setHasApiKey(true)
-      showToast("Success", "API key saved successfully", "success")
-      
-      // Reload app after a short delay to reinitialize with the new API key
-      setTimeout(() => {
-        window.location.reload()
-      }, 1500)
-    } catch (error) {
-      console.error("Failed to save API key:", error)
-      showToast("Error", "Failed to save API key", "error")
-    }
-  }, [showToast])
+  }
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <ToastProvider>
-        <ToastContext.Provider value={{ showToast }}>
-          <div className="relative">
-            {isInitialized ? (
-              hasApiKey ? (
-                <SubscribedApp
-                  credits={credits}
-                  currentLanguage={currentLanguage}
-                  setLanguage={updateLanguage}
-                />
-              ) : (
-                <WelcomeScreen onOpenSettings={handleOpenSettings} />
-              )
-            ) : (
-              <div className="min-h-screen bg-black flex items-center justify-center">
-                <div className="flex flex-col items-center gap-3">
-                  <div className="w-6 h-6 border-2 border-white/20 border-t-white/80 rounded-full animate-spin"></div>
-                  <p className="text-white/60 text-sm">
-                    Initializing...
-                  </p>
-                </div>
-              </div>
-            )}
-            <UpdateNotification />
-          </div>
-          
-          {/* Settings Dialog */}
-          <SettingsDialog 
-            open={isSettingsOpen} 
-            onOpenChange={handleCloseSettings} 
-          />
-          
-          <Toast
-            open={toastState.open}
-            onOpenChange={(open) =>
-              setToastState((prev) => ({ ...prev, open }))
-            }
-            variant={toastState.variant}
-            duration={1500}
+    <ErrorBoundary>
+      <div className="h-screen flex flex-col overflow-hidden relative select-none bg-transparent">
+        <div
+          className="flex flex-col h-full relative"
+          style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
+        >
+          {/* Answer view */}
+          <div
+            className="flex flex-col h-full"
+            style={{ display: mode === "answer" ? "flex" : "none" }}
           >
-            <ToastTitle>{toastState.title}</ToastTitle>
-            <ToastDescription>{toastState.description}</ToastDescription>
-          </Toast>
-          <ToastViewport />
-        </ToastContext.Provider>
-      </ToastProvider>
-    </QueryClientProvider>
+            <div className="rounded-lg border border-white/[0.06] bg-[#0e0e10]/90 backdrop-blur-xl overflow-hidden">
+              <div
+                className="flex items-center justify-between px-3 h-8 border-b border-white/[0.06]"
+                style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
+              >
+                <span className="text-[11px] font-medium text-white/50 tracking-wide uppercase">Answer</span>
+              </div>
+              <AnswerPanel />
+            </div>
+          </div>
+
+          {/* Chat view — always mounted so thread persists */}
+          <div
+            className="flex flex-col h-full min-h-0"
+            style={{ display: mode === "chat" ? "flex" : "none" }}
+          >
+            <ChatPanel visible={mode === "chat"} />
+          </div>
+
+          {/* Settings view */}
+          <div
+            className="flex flex-col h-full"
+            style={{ display: mode === "settings" ? "flex" : "none" }}
+          >
+            <SettingsPanel />
+          </div>
+        </div>
+      </div>
+    </ErrorBoundary>
   )
 }
 
